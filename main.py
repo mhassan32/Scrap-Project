@@ -9,8 +9,7 @@ app = FastAPI()
 class User(BaseModel):
     username: str
     password: str
-    role: str  
-
+    role: str   
 
 class Book(BaseModel):
     title: str
@@ -21,7 +20,7 @@ class Book(BaseModel):
 def register(user: User):
     hashed = hash_password(user.password)
 
-    if user.role not in ["admin", "worker"]:
+    if user.role not in ["admin", "worker", "client"]:
         raise HTTPException(status_code=400, detail="Invalid role")
 
     try:
@@ -33,6 +32,7 @@ def register(user: User):
         return {"message": f"{user.role} registered successfully"}
     except:
         raise HTTPException(status_code=400, detail="User already exists")
+
 
 @app.post("/login")
 def login(user: User):
@@ -54,24 +54,27 @@ def login(user: User):
 
 @app.get("/books")
 def get_books(user=Depends(get_current_user)):
-    cursor.execute("SELECT title, price, rating FROM books")
-    return cursor.fetchall()
 
-@app.get("/books")
-def get_books(user=Depends(get_current_user)):
-
+    
     if user["role"] == "admin":
         cursor.execute("SELECT title, price, rating FROM books")
 
-    else: 
+    elif user["role"] == "worker":
         cursor.execute(
-            "SELECT title, price, rating FROM books WHERE CAST(REPLACE(price, '£', '') AS DECIMAL(10,2)) <= 50"
+            """
+            SELECT title, price, rating 
+            FROM books 
+            WHERE CAST(REPLACE(price, '£', '') AS DECIMAL(10,2)) <= 50
+            """
         )
+    elif user["role"] == "client":
+        cursor.execute("SELECT title, rating FROM books")
+
+    else:
+        raise HTTPException(status_code=403, detail="Unauthorized role")
 
     return cursor.fetchall()
 
-    db.commit()
-    return {"message": "Book added"}
 
 @app.delete("/books/{book_id}")
 def delete_book(book_id: int, admin=Depends(admin_only)):
